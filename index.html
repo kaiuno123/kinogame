@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Vampire Survival Browser - 時間生存型アクションゲーム">
+    <title>Kinosita Solo Leveling</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <div id="game-container">
+        <!-- タイトル画面 -->
+        <div id="title-screen" class="screen">
+            <h1 class="game-title">Kinosita Solo Leveling</h1>
+            <p class="game-subtitle">制限時間まで生き残れ！</p>
+            <button id="start-btn" class="menu-btn">ゲームスタート</button>
+        </div>
+
+        <!-- ゲーム画面 -->
+        <div id="game-screen" class="screen hidden">
+            <canvas id="game-canvas"></canvas>
+            <div id="hud">
+                <div id="hp-bar-container">
+                    <div id="hp-bar"></div>
+                    <span id="hp-text">HP: 100/100</span>
+                </div>
+                <div id="game-info">
+                    <span id="timer">TIME: 20:00</span>
+                    <span id="score">SCORE: 0</span>
+                    <span id="level">LV: 1</span>
+                </div>
+                <div id="exp-bar-container">
+                    <div id="exp-bar"></div>
+                </div>
+                <!-- ポーズボタン -->
+                <button id="pause-btn" class="pause-icon-btn">II</button>
+            </div>
+            <!-- ジョイスティックゾーン（画面左半分） -->
+            <div id="joystick-zone"></div>
+
+            <!-- 動的ジョイスティックUI -->
+            <div id="joystick-container">
+                <div class="joystick-base"></div>
+                <div class="joystick-stick"></div>
+            </div>
+
+            <!-- アクションボタン -->
+            <button id="dash-btn" class="action-btn">DASH</button>
+        </div>
+
+        <!-- レベルアップ選択画面 -->
+        <div id="levelup-screen" class="screen hidden">
+            <h2 class="levelup-title">レベルアップ！</h2>
+            <div id="levelup-options"></div>
+        </div>
+
+        <!-- ポーズ画面 -->
+        <div id="pause-screen" class="screen hidden">
+            <h2 class="pause-title">ポーズ</h2>
+            <div class="volume-controls">
+                <div class="volume-item">
+                    <label>BGM 音量</label>
+                    <input type="range" id="bgm-volume" min="0" max="1" step="0.01" value="0.5">
+                </div>
+                <div class="volume-item">
+                    <label>SE 音量</label>
+                    <input type="range" id="sfx-volume" min="0" max="1" step="0.01" value="0.5">
+                </div>
+            </div>
+            <button id="resume-btn" class="menu-btn">ゲーム再開</button>
+        </div>
+
+        <!-- リザルト画面 -->
+        <div id="result-screen" class="screen hidden">
+            <h2 id="result-title">ゲームオーバー</h2>
+            <div id="result-stats">
+                <p>生存時間: <span id="result-time">00:00</span></p>
+                <p>撃破数: <span id="result-kills">0</span></p>
+                <p>スコア: <span id="result-score">0</span></p>
+            </div>
+            <div class="result-buttons">
+                <button id="retry-btn" class="menu-btn">リトライ</button>
+                <button id="title-btn" class="menu-btn secondary">タイトルへ</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/game.js"></script>
+</body>
+
+</html>
