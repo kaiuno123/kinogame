@@ -48,6 +48,25 @@ const PROJECTILE_SPEED_RATIO = 1.0; // Same as player speed
 const PROJECTILE_SIZE = 24;
 const SHOOT_INTERVAL = 2.0;
 
+// YAJU Enemy constants (replaces normal enemies after 6 minutes)
+const YAJU_ENEMY_HP = 200;
+const YAJU_ENEMY_CONTACT_DAMAGE = 50;
+const YAJU_ENEMY_SPEED_RATIO = 1.0; // 100% of player speed
+const YAJU_ENEMY_SIZE = 56;
+const YAJU_PROJECTILE_DAMAGE = 30;
+const YAJU_SPAWN_TIME = 360; // 6 minutes in seconds
+
+// GOJO Enemy constants (spawns after 4 minutes, every 20 seconds)
+const GOJO_ENEMY_HP = 50;
+const GOJO_ENEMY_CONTACT_DAMAGE = 10;
+const GOJO_ENEMY_SPEED_RATIO = 0.6; // 60% of player speed
+const GOJO_ENEMY_SIZE = 56;
+const GOJO_ENEMY_INTERVAL = 20; // 20 seconds
+const GOJO_SPAWN_TIME = 240; // 4 minutes in seconds
+const MURA_PROJECTILE_DAMAGE = 40;
+const MURA_PROJECTILE_SIZE = 48; // 2x potato size (24 * 2)
+const MURA_PROJECTILE_SPEED_RATIO = 1.0;
+
 // Weapon constants (Katana)
 const WEAPON_DAMAGE = 10;
 const WEAPON_INTERVAL = 0.6;
@@ -82,7 +101,10 @@ let enemyImage = new Image();
 let strongEnemyImage = new Image();
 let fastEnemyImage = new Image();
 let shooterEnemyImage = new Image();
+let yajuEnemyImage = new Image();
+let gojoEnemyImage = new Image();
 let projectileImage = new Image();
+let muraProjectileImage = new Image();
 let sinaiImage = new Image();
 let assetsLoaded = 0;
 let backgroundImage = new Image();
@@ -151,6 +173,8 @@ let spawnInterval = INITIAL_SPAWN_INTERVAL;
 let nextStrongSpawnTime = STRONG_ENEMY_INTERVAL;
 let nextFastSpawnTime = FAST_ENEMY_INTERVAL;
 let nextShooterSpawnTime = SHOOTER_ENEMY_INTERVAL;
+let nextGojoSpawnTime = GOJO_SPAWN_TIME;
+let yajuSpawnActive = false; // Becomes true after 6 minutes
 
 // Camera state (follows player)
 // Camera state (follows player)
@@ -224,7 +248,10 @@ function init() {
     strongEnemyImage.onload = onAssetLoad;
     fastEnemyImage.onload = onAssetLoad;
     shooterEnemyImage.onload = onAssetLoad;
+    yajuEnemyImage.onload = onAssetLoad;
+    gojoEnemyImage.onload = onAssetLoad;
     projectileImage.onload = onAssetLoad;
+    muraProjectileImage.onload = onAssetLoad;
     sinaiImage.onload = onAssetLoad;
     backgroundImage.onload = onAssetLoad;
     playerImage.src = 'assets/player.png';
@@ -232,7 +259,10 @@ function init() {
     strongEnemyImage.src = 'assets/enemy_boss.png';
     fastEnemyImage.src = 'assets/enemy_fast.png';
     shooterEnemyImage.src = 'assets/kok.png';
+    yajuEnemyImage.src = 'assets/yaju.png';
+    gojoEnemyImage.src = 'assets/gojo.png';
     projectileImage.src = 'assets/potato.png';
+    muraProjectileImage.src = 'assets/mura.png';
     sinaiImage.src = 'assets/sinai.png';
     backgroundImage.src = 'assets/background.png';
 
@@ -242,7 +272,7 @@ function init() {
 
 function onAssetLoad() {
     assetsLoaded++;
-    if (assetsLoaded >= 8) {
+    if (assetsLoaded >= 11) {
         console.log('All assets loaded');
         // Set background tile size from actual image
         if (backgroundImage.naturalWidth > 0) {
@@ -561,6 +591,11 @@ function startGame() {
     // Reset spawn
     spawnTimer = 0;
     spawnInterval = INITIAL_SPAWN_INTERVAL;
+    nextStrongSpawnTime = STRONG_ENEMY_INTERVAL;
+    nextFastSpawnTime = FAST_ENEMY_INTERVAL;
+    nextShooterSpawnTime = SHOOTER_ENEMY_INTERVAL;
+    nextGojoSpawnTime = GOJO_SPAWN_TIME;
+    yajuSpawnActive = false;
 
     // Clear enemies and orbs
     enemies = [];
@@ -829,11 +864,13 @@ function updateProjectiles(dt) {
         proj.y += Math.sin(proj.angle) * PROJECTILE_SPEED_RATIO * PLAYER_SPEED * dt;
     });
 
-    // Remove off-screen enemy projectiles
-    enemyProjectiles = enemyProjectiles.filter(proj =>
-        proj.x > camera.x - 100 && proj.x < camera.x + canvas.width + 100 &&
-        proj.y > camera.y - 100 && proj.y < camera.y + canvas.height + 100
-    );
+    // Remove off-screen enemy projectiles or projectiles older than 5 seconds
+    enemyProjectiles = enemyProjectiles.filter(proj => {
+        const lifeTime = gameTime - proj.createdAt;
+        const isOnScreen = proj.x > camera.x - 100 && proj.x < camera.x + canvas.width + 100 &&
+            proj.y > camera.y - 100 && proj.y < camera.y + canvas.height + 100;
+        return isOnScreen && lifeTime < 5.0;
+    });
 
     // Player Projectiles
     playerProjectiles.forEach(proj => {
@@ -871,7 +908,14 @@ function checkCollisions(dt) {
             const distance = Math.sqrt(dx * dx + dy * dy);
 
             if (distance < PLAYER_HITBOX_RADIUS + PROJECTILE_SIZE / 2) {
-                player.hp -= PROJECTILE_DAMAGE;
+                // Calculate damage based on projectile type
+                let damage = PROJECTILE_DAMAGE;
+                if (proj.type === 'yaju') {
+                    damage = YAJU_PROJECTILE_DAMAGE;
+                } else if (proj.type === 'gojo') {
+                    damage = MURA_PROJECTILE_DAMAGE;
+                }
+                player.hp -= damage;
                 player.damageCooldown = ENEMY_DAMAGE_COOLDOWN;
             }
         });
@@ -1008,8 +1052,8 @@ function updateEnemies(dt) {
             enemy.hitFlash -= dt;
         }
 
-        // Shooter behavior
-        if (enemy.type === 'shooter') {
+        // Shooter and YAJU behavior
+        if (enemy.type === 'shooter' || enemy.type === 'yaju' || enemy.type === 'gojo') {
             enemy.shootTimer -= dt;
             if (enemy.shootTimer <= 0) {
                 // Shoot projectile
@@ -1022,7 +1066,9 @@ function updateEnemies(dt) {
                     y: enemy.y,
                     vx: Math.cos(angle) * PLAYER_SPEED * PROJECTILE_SPEED_RATIO,
                     vy: Math.sin(angle) * PLAYER_SPEED * PROJECTILE_SPEED_RATIO,
-                    angle: angle
+                    angle: angle,
+                    createdAt: gameTime,
+                    type: enemy.type // Store shooter type for damage calculation
                 });
 
                 enemy.shootTimer = SHOOT_INTERVAL;
@@ -1040,7 +1086,8 @@ function updateEnemies(dt) {
             expOrbs.push({
                 x: enemy.x,
                 y: enemy.y,
-                value: baseExp * xpMultiplier
+                value: baseExp * xpMultiplier,
+                offscreenTimer: 0
             });
 
             killCount++;
@@ -1089,15 +1136,36 @@ function updateExpOrbs(dt) {
             orb.x += (dx / distance) * speed * dt;
             orb.y += (dy / distance) * speed * dt;
         }
+
+        // Track time spent offscreen
+        const isOffscreen = orb.x < camera.x - 100 || orb.x > camera.x + canvas.width + 100 ||
+            orb.y < camera.y - 100 || orb.y > camera.y + canvas.height + 100;
+
+        if (isOffscreen) {
+            orb.offscreenTimer += dt;
+        } else {
+            orb.offscreenTimer = 0;
+        }
     });
+
+    // Remove orbs that have been offscreen for more than 3 seconds
+    expOrbs = expOrbs.filter(orb => orb.offscreenTimer < 3.0);
 }
 
 function updateSpawning(dt) {
     spawnTimer -= dt;
 
+    // Check if YAJU spawn should activate (after 6 minutes)
+    if (!yajuSpawnActive && gameTime >= YAJU_SPAWN_TIME) {
+        yajuSpawnActive = true;
+    }
+
     if (spawnTimer <= 0) {
-        // After 3 minutes (180 seconds), regular spawns become strong enemies
-        if (gameTime >= 180) {
+        // After 6 minutes, spawn YAJU enemies instead of normal/strong
+        if (yajuSpawnActive) {
+            spawnEnemy('yaju');
+        } else if (gameTime >= 180) {
+            // After 3 minutes (180 seconds), regular spawns become strong enemies
             spawnEnemy('strong');
         } else {
             spawnEnemy();
@@ -1131,6 +1199,14 @@ function updateSpawning(dt) {
         }
         nextShooterSpawnTime += SHOOTER_ENEMY_INTERVAL;
     }
+
+    // Check for GOJO enemy spawn (after 4 minutes, every 20 seconds)
+    if (gameTime >= nextGojoSpawnTime) {
+        for (let i = 0; i < 6; i++) {
+            spawnEnemy('gojo');
+        }
+        nextGojoSpawnTime += GOJO_ENEMY_INTERVAL;
+    }
 }
 
 function spawnEnemy(type = 'normal') {
@@ -1161,18 +1237,20 @@ function spawnEnemy(type = 'normal') {
     const isStrong = type === 'strong';
     const isFast = type === 'fast';
     const isShooter = type === 'shooter';
+    const isYaju = type === 'yaju';
+    const isGojo = type === 'gojo';
 
     enemies.push({
         x: x,
         y: y,
-        hp: isStrong ? STRONG_ENEMY_HP : isFast ? FAST_ENEMY_HP : isShooter ? SHOOTER_ENEMY_HP : ENEMY_HP,
-        maxHp: isStrong ? STRONG_ENEMY_HP : isFast ? FAST_ENEMY_HP : isShooter ? SHOOTER_ENEMY_HP : ENEMY_HP,
-        damage: isStrong ? STRONG_ENEMY_DAMAGE : isFast ? FAST_ENEMY_DAMAGE : isShooter ? SHOOTER_ENEMY_CONTACT_DAMAGE : ENEMY_DAMAGE,
-        speed: PLAYER_SPEED * (isStrong ? STRONG_ENEMY_SPEED_RATIO : isFast ? FAST_ENEMY_SPEED_RATIO : isShooter ? SHOOTER_ENEMY_SPEED_RATIO : ENEMY_SPEED_RATIO),
-        size: isStrong ? STRONG_ENEMY_SIZE : isShooter ? SHOOTER_ENEMY_SIZE : ENEMY_SIZE,
-        img: isStrong ? strongEnemyImage : isFast ? fastEnemyImage : isShooter ? shooterEnemyImage : enemyImage,
+        hp: isGojo ? GOJO_ENEMY_HP : isYaju ? YAJU_ENEMY_HP : isStrong ? STRONG_ENEMY_HP : isFast ? FAST_ENEMY_HP : isShooter ? SHOOTER_ENEMY_HP : ENEMY_HP,
+        maxHp: isGojo ? GOJO_ENEMY_HP : isYaju ? YAJU_ENEMY_HP : isStrong ? STRONG_ENEMY_HP : isFast ? FAST_ENEMY_HP : isShooter ? SHOOTER_ENEMY_HP : ENEMY_HP,
+        damage: isGojo ? GOJO_ENEMY_CONTACT_DAMAGE : isYaju ? YAJU_ENEMY_CONTACT_DAMAGE : isStrong ? STRONG_ENEMY_DAMAGE : isFast ? FAST_ENEMY_DAMAGE : isShooter ? SHOOTER_ENEMY_CONTACT_DAMAGE : ENEMY_DAMAGE,
+        speed: PLAYER_SPEED * (isGojo ? GOJO_ENEMY_SPEED_RATIO : isYaju ? YAJU_ENEMY_SPEED_RATIO : isStrong ? STRONG_ENEMY_SPEED_RATIO : isFast ? FAST_ENEMY_SPEED_RATIO : isShooter ? SHOOTER_ENEMY_SPEED_RATIO : ENEMY_SPEED_RATIO),
+        size: isGojo ? GOJO_ENEMY_SIZE : isYaju ? YAJU_ENEMY_SIZE : isStrong ? STRONG_ENEMY_SIZE : isShooter ? SHOOTER_ENEMY_SIZE : ENEMY_SIZE,
+        img: isGojo ? gojoEnemyImage : isYaju ? yajuEnemyImage : isStrong ? strongEnemyImage : isFast ? fastEnemyImage : isShooter ? shooterEnemyImage : enemyImage,
         type: type,
-        shootTimer: isShooter ? Math.random() * SHOOT_INTERVAL : 0,
+        shootTimer: (isShooter || isYaju || isGojo) ? Math.random() * SHOOT_INTERVAL : 0,
         hitFlash: 0
     });
 }
@@ -1473,13 +1551,22 @@ function drawProjectiles() {
         ctx.translate(screenX, screenY);
         ctx.rotate(proj.angle);
 
+        // Determine projectile image and size based on enemy type
+        let projImage = projectileImage;
+        let projSize = PROJECTILE_SIZE;
+
+        if (proj.type === 'gojo') {
+            projImage = muraProjectileImage;
+            projSize = MURA_PROJECTILE_SIZE;
+        }
+
         // Draw projectile image
         ctx.drawImage(
-            projectileImage,
-            -PROJECTILE_SIZE / 2,
-            -PROJECTILE_SIZE / 2,
-            PROJECTILE_SIZE,
-            PROJECTILE_SIZE
+            projImage,
+            -projSize / 2,
+            -projSize / 2,
+            projSize,
+            projSize
         );
 
         ctx.restore();
